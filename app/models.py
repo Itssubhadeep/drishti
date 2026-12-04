@@ -115,6 +115,40 @@ class Flag(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class CoordinationCluster(SQLModel, table=True):
+    """Accounts that posted near-identical content within a short time window (Phase 4).
+
+    Derived data: recomputed on every correlation run (old rows are replaced)."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    case_id: int = Field(foreign_key="case.id", index=True)
+    label: str                          # C-01, C-02 ...
+    accounts_json: str                  # pseudonymised author hashes
+    post_ids_json: str
+    edges_json: str                     # [[author_a, author_b, weight], ...] for the graph view
+    n_accounts: int
+    n_posts: int
+    score: float                        # 0-1 strength of the coordination evidence
+    evidence_json: str                  # plain-language evidence
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Narrative(SQLModel, table=True):
+    """A story told by many posts, with its earliest collected post and spread path (Phase 4)."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    case_id: int = Field(foreign_key="case.id", index=True)
+    label: str                          # N-01, N-02 ...
+    title: str                          # representative post text
+    key_terms: str
+    post_ids_json: str
+    n_posts: int
+    platforms_json: str                 # [{"platform", "first_seen", "count"}] in order of first appearance
+    origin_post_id: Optional[int] = None
+    first_seen: Optional[datetime] = None
+    flagged_posts: int = 0
+    max_risk: float = 0.0
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 # ---------------------------------------------------------------- API schemas
 class CaseCreate(BaseModel):
     case_number: str = PField(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9/_\-]+$")

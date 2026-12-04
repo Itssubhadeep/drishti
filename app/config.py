@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-APP_VERSION = "0.3.1"
+APP_VERSION = "0.4.0"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     factcheck_channels: str = "PIB_FactCheck"   # Telegram channels treated as fact-check sources
     abuse_model_path: str = "models/abuse_model.joblib"
     flag_threshold: float = 20.0         # posts scoring below this are not queued
+    # Phase 4: correlation
+    coordination_similarity: float = 0.80    # text similarity that counts as "near-identical"
+    coordination_window_minutes: int = 15    # how close in time the posts must be
+    coordination_min_accounts: int = 3       # smallest group reported as a cluster
+    narrative_similarity: float = 0.25       # how alike posts must be to share a narrative
+    narrative_min_posts: int = 3
+    narrative_max_posts: int = 3000          # newest posts used for narrative clustering (memory limit)
+    opsec_rules_file: str = "config/opsec_rules.json"
     evidence_dir: str = "evidence_store"
     max_upload_mb: int = 10
     max_results_per_source: int = 50

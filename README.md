@@ -2,7 +2,7 @@
 
 **An event-centric multi-platform OSINT framework for detecting misinformation, abusive content and OPSEC risks in public social media data.**
 
-MCA cyber security project · Version 0.3.0 (Phase 3: detection, fact-check matching, analyst review)
+MCA cyber security project · Version 0.4.0 (Phase 4: coordination, narratives, OPSEC)
 
 DRISHTI works like a forensic tool (FTK Imager, Autopsy): **open a case → collect and investigate → seal and report**.
 Every collected item is hashed, every action goes into a tamper-evident chain-of-custody log,
@@ -34,7 +34,9 @@ and account identities are pseudonymised at ingestion.
 | Fact-check knowledge base (Google Fact Check API + PIB Telegram posts) and claim matching | ✅ Phase 3 |
 | Explainable 0–100 risk score with reasons; analyst review queue (confirm / dismiss / escalate), all logged | ✅ Phase 3 |
 | ML training + baseline-vs-ML evaluation scripts (see `docs/DATASETS_AND_TRAINING.md`) | ✅ Phase 3 |
-| Coordination detection, narrative tracing, OPSEC rules | Phase 4 |
+| **Coordinated behaviour**: near-identical posts or shared links by different accounts within minutes → account graph clusters with evidence | ✅ Phase 4 |
+| **Narrative tracing**: stories clustered across languages, earliest collected post, cross-platform spread path | ✅ Phase 4 |
+| **OPSEC rules**: unit / rank / location / movement / time combinations (EN, Hinglish, HI) + GPS in images; synthetic evaluation set | ✅ Phase 4 |
 | React dashboard, PDF report, screenshots | Phases 5–6 |
 
 ---
@@ -108,7 +110,11 @@ Open **http://127.0.0.1:8000/docs** and try, in order:
 ### Option C: analyse from the command line
 ```bash
 python -m scripts.analyze_case --case CC/2026/0001 --factchecks
+python -m scripts.correlate_case --case CC/2026/0001      # Phase 4: clusters, narratives, OPSEC
+python -m scripts.opsec_eval                              # OPSEC rules on a synthetic test set
 ```
+Phase 4 API: `POST /cases/{case}/correlate`, `GET /cases/{case}/clusters`, `GET /cases/{case}/narratives`,
+`GET /cases/{case}/narratives/{label}` (details in `docs/CORRELATION.md`).
 
 ---
 
@@ -122,14 +128,15 @@ drishti/
 │   ├── connectors/         one file per source (youtube, telegram, gdelt, rss, bluesky, hackernews)
 │   ├── intake.py           manual evidence intake + integrity verification
 │   ├── analysis/           normalise, lexicon, factcheck, ml, scoring, engine (Phase 3)
+│   ├── correlation/        coordination, narratives, opsec, runner (Phase 4)
 │   ├── query_expansion.py  keyword variants, Hindi, hashtags
 │   ├── privacy.py          HMAC pseudonymisation
 │   ├── evidence.py         canonical JSON + SHA-256
 │   ├── custody.py          hash-chained chain-of-custody log
 │   ├── models.py           Case, Post, CustodyEntry tables + API schemas
 │   ├── db.py, config.py
-├── config/                 expansions.json, rss_feeds.json, telegram_channels.json, lexicons.json
-├── scripts/                demo_search.py, telegram_login.py, analyze_case.py, train_classifier.py, evaluate.py
+├── config/                 expansions.json, rss_feeds.json, telegram_channels.json, lexicons.json, opsec_rules.json
+├── scripts/                demo_search.py, telegram_login.py, analyze_case.py, correlate_case.py, train_classifier.py, evaluate.py, opsec_eval.py
 ├── tests/                  offline tests with mocked APIs
 └── docs/                   architecture, compliance, roadmap
 ```

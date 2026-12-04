@@ -25,8 +25,12 @@ def severity(score: float) -> str:
     return "Critical" if score >= 70 else "High" if score >= 45 else "Medium" if score >= 20 else "Low"
 
 
+COORDINATION_POINTS = 30
+
+
 def score_post(hits: dict[str, list[str]], cats: tuple[Category, ...], match: Match | None,
-               ml_prob: float | None, short_url: bool) -> Result:
+               ml_prob: float | None, short_url: bool, coordination: dict | None = None,
+               opsec=None) -> Result:
     by_key = {c.key: c for c in cats}
     s, reasons, keys, fc_id = 0.0, [], [], None
 
@@ -51,6 +55,17 @@ def score_post(hits: dict[str, list[str]], cats: tuple[Category, ...], match: Ma
         if "ml_abusive" not in keys:
             keys.append("ml_abusive")
         reasons.append(f"ML model: abusive/hateful probability {ml_prob:.2f}")
+
+    if coordination:
+        s += COORDINATION_POINTS * (0.5 + 0.5 * coordination["score"])
+        keys.append("coordinated")
+        reasons.append(f"Part of coordinated cluster {coordination['label']}: {coordination['n_accounts']} accounts "
+                       f"posted near-identical content close together in time")
+
+    if opsec is not None and opsec.points:
+        s += opsec.points
+        keys.append("opsec")
+        reasons.extend(opsec.reasons)
 
     if short_url:
         s += 10

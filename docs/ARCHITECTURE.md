@@ -22,7 +22,8 @@
                                                                        │
             Phase 3 ✅: normalise → lexicon + fact-check match + ML model → risk score with reasons
                         → Flag (pending) → analyst confirms / dismisses / escalates → custody log
-            Phase 4:   coordination graph · narrative tracing · OPSEC rules
+            Phase 4 ✅: coordination clusters (account graph) · narratives + origin + spread · OPSEC rules + GPS
+                        → feed back into the risk score ("coordinated", "opsec" categories)
             Phase 5+:  React dashboard · analyst review · PDF report · sealed evidence bundle
 ```
 
@@ -65,3 +66,8 @@
 | Fact-check matching fitted on claims + posts together | shared topic words ("kanwar yatra") cannot create false matches |
 | Fact-check channel posts are used as references, never flagged | PIB debunks repeat the false claim's words |
 | Only self-trained model files are loaded | pickle files can execute code |
+| OPSEC rules need a military anchor word or unit pattern | stops false alarms on everyday words (camp, major, post, Sena) |
+| GPS presence reported, coordinates never shown | finding the leak must not repeat the leak |
+| News feeds excluded from coordination | syndicated news is identical by design, not coordination |
+| Clusters/narratives are recomputed and hashed into the custody log | every finding traces back to an exact run and its settings |
+| "Origin" labelled as earliest *collected* post | honest about coverage limits |

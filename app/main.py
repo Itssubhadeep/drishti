@@ -17,10 +17,11 @@ from app.config import APP_VERSION, get_settings
 from app.db import get_session, init_db
 from app.analysis import factcheck
 from app.analysis.engine import analyse_case, review_flag
+from app.correlation import runner as correlation_runner
 from app.evidence import hash_record
 from app.intake import IntakeError, add_manual_evidence, verify_case
-from app.models import (AnalyseRequest, Case, CaseCreate, FactCheckClaim, FactCheckImport, FactCheckManual, Flag,
-                        Post, PostOut, ReviewRequest, SearchRequest, SearchSummary)
+from app.models import (AnalyseRequest, Case, CaseCreate, CoordinationCluster, FactCheckClaim, FactCheckImport,
+                        FactCheckManual, Flag, Narrative, Post, PostOut, ReviewRequest, SearchRequest, SearchSummary)
 from app.query_expansion import expand
 
 
@@ -187,6 +188,65 @@ def review(case_number: str, flag_id: int, body: ReviewRequest, session: Session
     except ValueError as e:
         raise HTTPException(400 if "decision" in str(e) else 409, str(e))
     return {"flag_id": f.id, "status": f.status, "reviewer": f.reviewer, "reviewed_at": f.reviewed_at}
+
+
+# ------------------------------------------------------------------ Phase 4: correlation
+def _post_brief(p: Post) -> dict:
+    return {"id": p.id, "platform": p.platform, "url": p.url, "author_hash": p.author_hash,
+            "text": (p.title or p.text)[:300], "published_at": p.published_at, "risk_score": p.risk_score}
+
+
+@app.post("/cases/{case_number:path}/correlate")
+def correlate(case_number: str, body: AnalyseRequest, session: Session = Depends(get_session)):
+    """Find coordinated clusters and narratives, then re-score all posts. Human review decisions are kept."""
+    case = _case(session, case_number)
+    try:
+        return correlation_runner.run(session, case, body.actor, get_settings())
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/cases/{case_number:path}/clusters")
+def list_clusters(case_number: str, session: Session = Depends(get_session)):
+    case = _case(session, case_number)
+    out = []
+    for c in session.exec(select(CoordinationCluster).where(CoordinationCluster.case_id == case.id)
+                          .order_by(CoordinationCluster.score.desc())):
+        posts = [session.get(Post, i) for i in json.loads(c.post_ids_json)]
+        out.append({"label": c.label, "score": c.score, "n_accounts": c.n_accounts, "n_posts": c.n_posts,
+                    "evidence": json.loads(c.evidence_json), "accounts": json.loads(c.accounts_json),
+                    "graph": {"nodes": json.loads(c.accounts_json),
+                              "edges": [{"source": a, "target": b, "weight": w} for a, b, w in json.loads(c.edges_json)]},
+                    "posts": sorted((_post_brief(p) for p in posts if p),
+                                    key=lambda x: x["published_at"] or datetime.min)})
+    return out
+
+
+@app.get("/cases/{case_number:path}/narratives/{label}")
+def narrative_detail(case_number: str, label: str, session: Session = Depends(get_session)):
+    case = _case(session, case_number)
+    n = session.exec(select(Narrative).where(Narrative.case_id == case.id, Narrative.label == label)).first()
+    if not n:
+        raise HTTPException(404, "Narrative not found")
+    posts = [p for p in (session.get(Post, i) for i in json.loads(n.post_ids_json)) if p]
+    timeline = sorted((_post_brief(p) for p in posts), key=lambda x: x["published_at"] or datetime.min)
+    return {"label": n.label, "title": n.title, "key_terms": n.key_terms, "platforms": json.loads(n.platforms_json),
+            "origin_post_id": n.origin_post_id, "timeline": timeline,
+            "note": "Origin = earliest post DRISHTI collected, not necessarily the first post on the internet."}
+
+
+@app.get("/cases/{case_number:path}/narratives")
+def list_narratives(case_number: str, session: Session = Depends(get_session)):
+    case = _case(session, case_number)
+    out = []
+    for n in session.exec(select(Narrative).where(Narrative.case_id == case.id)
+                          .order_by(Narrative.max_risk.desc(), Narrative.n_posts.desc())):
+        origin = session.get(Post, n.origin_post_id) if n.origin_post_id else None
+        out.append({"label": n.label, "title": n.title, "key_terms": n.key_terms, "n_posts": n.n_posts,
+                    "platforms": json.loads(n.platforms_json), "first_seen": n.first_seen,
+                    "origin": _post_brief(origin) if origin else None,
+                    "flagged_posts": n.flagged_posts, "max_risk": n.max_risk})
+    return out
 
 
 @app.get("/cases/{case_number:path}/custody")
