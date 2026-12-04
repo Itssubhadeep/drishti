@@ -1,0 +1,19 @@
+{
+  "_comment": "Known spelling variants for Indian event names. Keys are lowercase. Add your own events here.",
+  "kanwar yatra": [
+    "kanwar yatra",
+    "kanwad yatra",
+    "kawad yatra",
+    "kavad yatra",
+    "kanwariya",
+    "कांवड़ यात्रा",
+    "कावड़ यात्रा",
+    "कांवड़िया"
+  ],
+  "agniveer": [
+    "agniveer",
+    "agnipath",
+    "अग्निवीर",
+    "अग्निपथ"
+  ]
+}
