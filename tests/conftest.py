@@ -1,5 +1,8 @@
 import json
+import os
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 import pytest
@@ -8,6 +11,18 @@ from sqlmodel.pool import StaticPool
 
 from app import db
 from app.config import Settings
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def pytest_sessionstart(session):
+    """Stop early with a clear message when the tests run outside the project's .venv."""
+    if sys.prefix == sys.base_prefix and not os.environ.get("DRISHTI_ALLOW_NO_VENV"):
+        import pytest as _pytest
+        _pytest.exit("\n\nNot running inside the project's virtual environment.\n"
+                     "Activate it first:   .venv\\Scripts\\activate   (Windows)   or   source .venv/bin/activate\n"
+                     "The prompt must start with (.venv). Then run the tests again.\n", returncode=2)
+
 
 SINCE = datetime(2026, 7, 10, tzinfo=timezone.utc)
 UNTIL = datetime(2026, 7, 25, tzinfo=timezone.utc)
@@ -23,11 +38,22 @@ SAMPLE_RSS = """<?xml version="1.0" encoding="UTF-8"?>
 </channel></rss>"""
 
 
+@pytest.fixture(autouse=True)
+def _isolate_from_real_config(monkeypatch):
+    """Tests must never see the developer's real .env or DRISHTI_* variables."""
+    import os
+    for k in list(os.environ):
+        if k.upper().startswith("DRISHTI_"):
+            monkeypatch.delenv(k, raising=False)
+
+
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(pseudonym_key="test-key", youtube_api_key="TEST", database_url="sqlite://",
+    return Settings(_env_file=None, pseudonym_key="test-key", youtube_api_key="TEST", database_url="sqlite://",
                     bluesky_handle="tester.bsky.social", bluesky_app_password="app-pass",
-                    evidence_dir=str(tmp_path / "evidence"), max_upload_mb=1)
+                    evidence_dir=str(tmp_path / "evidence"), max_upload_mb=1,
+                    telegram_channels_file=str(tmp_path / "no_channels.json"),   # never the real watch list
+                    rss_feeds_file=str(FIXTURES / "rss_feeds_test.json"))         # never the real feed list
 
 
 @pytest.fixture

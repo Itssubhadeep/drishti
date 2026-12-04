@@ -12,19 +12,16 @@ Use a dedicated research account, never a personal one.
 """
 import json
 from datetime import datetime
-from pathlib import Path
 
 import httpx
 
 from app.connectors.base import Connector, ConnectorError, RawItem, to_utc
 
-CHANNELS_FILE = Path(__file__).resolve().parents[2] / "config" / "telegram_channels.json"
-
-
 def watched_channels(settings) -> list[str]:
     chans = [c.strip().lstrip("@") for c in settings.telegram_channels.split(",") if c.strip()]
-    if CHANNELS_FILE.exists():
-        data = json.loads(CHANNELS_FILE.read_text(encoding="utf-8"))
+    channels_file = settings.project_path(settings.telegram_channels_file)
+    if channels_file.exists():
+        data = json.loads(channels_file.read_text(encoding="utf-8"))
         chans += [c.strip().lstrip("@") for c in data.get("channels", []) if c.strip()]
     return list(dict.fromkeys(chans))
 

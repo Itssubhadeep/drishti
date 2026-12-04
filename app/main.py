@@ -2,6 +2,7 @@
 
 Run:  uvicorn app.main:app --reload     then open http://127.0.0.1:8000/docs
 """
+import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,9 +15,13 @@ from app import custody
 from app.collector import search_case
 from app.config import APP_VERSION, get_settings
 from app.db import get_session, init_db
+from app.analysis import factcheck
+from app.analysis.engine import analyse_case, review_flag
 from app.evidence import hash_record
 from app.intake import IntakeError, add_manual_evidence, verify_case
-from app.models import Case, CaseCreate, Post, PostOut, SearchRequest, SearchSummary
+from app.models import (AnalyseRequest, Case, CaseCreate, FactCheckClaim, FactCheckImport, FactCheckManual, Flag,
+                        Post, PostOut, ReviewRequest, SearchRequest, SearchSummary)
+from app.query_expansion import expand
 
 
 @asynccontextmanager
@@ -133,6 +138,57 @@ def verify(case_number: str, session: Session = Depends(get_session)):
     return verify_case(session, _case(session, case_number))
 
 
+# ------------------------------------------------------------------ Phase 3: detection and review
+@app.post("/cases/{case_number:path}/analyze")
+def analyse(case_number: str, body: AnalyseRequest, session: Session = Depends(get_session)):
+    case = _case(session, case_number)
+    try:
+        return analyse_case(session, case, body.actor, get_settings(), body.reanalyse)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/cases/{case_number:path}/flags")
+def list_flags(case_number: str, status: str | None = "pending", severity: str | None = None,
+               min_score: float = 0, limit: int = Query(100, le=1000),
+               session: Session = Depends(get_session)):
+    """Review queue, highest risk first. status=all shows every decision."""
+    case = _case(session, case_number)
+    stmt = select(Flag, Post).join(Post, Flag.post_id == Post.id).where(Flag.case_id == case.id,
+                                                                         Flag.risk_score >= min_score)
+    if status and status != "all":
+        stmt = stmt.where(Flag.status == status)
+    if severity:
+        stmt = stmt.where(Flag.severity == severity)
+    rows = session.exec(stmt.order_by(Flag.risk_score.desc()).limit(limit)).all()
+    out = []
+    for f, p in rows:
+        claim = session.get(FactCheckClaim, f.factcheck_claim_id) if f.factcheck_claim_id else None
+        out.append({
+            "flag_id": f.id, "risk_score": f.risk_score, "severity": f.severity,
+            "categories": [c for c in f.categories.split(",") if c], "reasons": json.loads(f.reasons_json),
+            "status": f.status, "reviewer": f.reviewer, "review_note": f.review_note,
+            "post": {"id": p.id, "platform": p.platform, "url": p.url, "author_hash": p.author_hash,
+                     "title": p.title, "text": p.text[:1000], "published_at": p.published_at,
+                     "source_type": p.source_type},
+            "factcheck": {"claim": claim.claim_text[:300], "rating": claim.rating, "publisher": claim.publisher,
+                          "url": claim.review_url} if claim else None,
+        })
+    return out
+
+
+@app.post("/cases/{case_number:path}/flags/{flag_id}/review")
+def review(case_number: str, flag_id: int, body: ReviewRequest, session: Session = Depends(get_session)):
+    case = _case(session, case_number)
+    try:
+        f = review_flag(session, case, flag_id, body.actor, body.decision, body.note)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400 if "decision" in str(e) else 409, str(e))
+    return {"flag_id": f.id, "status": f.status, "reviewer": f.reviewer, "reviewed_at": f.reviewed_at}
+
+
 @app.get("/cases/{case_number:path}/custody")
 def custody_log(case_number: str, session: Session = Depends(get_session)):
     case = _case(session, case_number)
@@ -140,10 +196,13 @@ def custody_log(case_number: str, session: Session = Depends(get_session)):
 
 
 @app.post("/cases/{case_number:path}/seal")
-def seal_case(case_number: str, actor: str, session: Session = Depends(get_session)):
+def seal_case(case_number: str, actor: str, allow_pending: bool = False, session: Session = Depends(get_session)):
     case = _case(session, case_number)
     if case.status == "sealed":
         raise HTTPException(409, "Already sealed")
+    pending = len(session.exec(select(Flag.id).where(Flag.case_id == case.id, Flag.status == "pending")).all())
+    if pending and not allow_pending:
+        raise HTTPException(409, f"{pending} flag(s) still pending review. Review them, or pass allow_pending=true.")
     check = verify_case(session, case)
     if not check["valid"]:
         raise HTTPException(409, {"message": "Integrity check failed; case not sealed", "report": check})
@@ -153,7 +212,8 @@ def seal_case(case_number: str, actor: str, session: Session = Depends(get_sessi
     session.add(case)
     session.commit()
     entry = custody.log(session, case.id, actor, "case_sealed",
-                        {"evidence_items": len(posts), "manifest_sha256": manifest_hash})
+                        {"evidence_items": len(posts), "manifest_sha256": manifest_hash,
+                         "flags_pending_at_seal": pending})
     return {"status": "sealed", "evidence_items": len(posts), "manifest_sha256": manifest_hash,
             "custody_head": entry.entry_hash}
 
@@ -163,4 +223,39 @@ def get_case(case_number: str, session: Session = Depends(get_session)):
     case = _case(session, case_number)
     counts = dict(session.exec(select(Post.platform, func.count()).where(Post.case_id == case.id)
                                .group_by(Post.platform)).all())
-    return {"case": case, "posts_by_platform": counts}
+    flags = dict(session.exec(select(Flag.status, func.count()).where(Flag.case_id == case.id)
+                              .group_by(Flag.status)).all())
+    return {"case": case, "posts_by_platform": counts, "flags_by_status": flags}
+
+
+# ------------------------------------------------------------------ fact-check knowledge base
+@app.post("/factchecks/import")
+async def factchecks_import(body: FactCheckImport, session: Session = Depends(get_session)):
+    """Pull rated claims from the Google Fact Check Tools API into the knowledge base."""
+    terms = list(body.terms)
+    if body.case_number:
+        case = _case(session, body.case_number)
+        terms += expand([k for k in case.keywords.split(",") if k.strip()], with_hashtags=False)
+    if not terms:
+        raise HTTPException(400, "Give terms or a case_number")
+    return await factcheck.import_google(session, get_settings(), list(dict.fromkeys(terms)))
+
+
+@app.post("/factchecks", status_code=201)
+def factchecks_add(body: FactCheckManual, session: Session = Depends(get_session)):
+    """Add a debunked claim by hand, e.g. from a fact-check article you read."""
+    claim = FactCheckClaim(source="manual", claim_text=body.claim_text, rating=body.rating,
+                           is_false=True,          # added by an examiner as a debunked claim
+                           publisher=body.publisher, review_url=body.review_url)
+    session.add(claim)
+    session.commit()
+    session.refresh(claim)
+    return claim
+
+
+@app.get("/factchecks")
+def factchecks_list(q: str | None = None, limit: int = Query(100, le=1000), session: Session = Depends(get_session)):
+    stmt = select(FactCheckClaim)
+    if q:
+        stmt = stmt.where(FactCheckClaim.claim_text.ilike(f"%{q}%"))
+    return session.exec(stmt.order_by(FactCheckClaim.added_at.desc()).limit(limit)).all()

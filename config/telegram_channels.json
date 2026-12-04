@@ -1,18 +1,7 @@
 {
-  "_comment": "Public Telegram channel usernames to watch (without @).",
+  "_comment": "Public Telegram channel usernames to watch (without @). Add only PUBLIC channels relevant to the case. Example: \"examplenewschannel\".",
   "channels": [
-    "PIB_FactCheck",
-    "ResonantNews",
-    "MeghUpdates",
-    "VidurNeeti",
-    "PoliticsUntold",
-    "geo_grandmasters",
-    "bharat_voice",
-    "DevelopmentNewsIndia",
-    "indianmilitarynews",
-    "DSquadOfficial",
-    "OsntTV",
     "DDGeopolitics",
-    "angrysaffron"
+    "PIB_FactCheck"
   ]
 }

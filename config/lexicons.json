@@ -1,0 +1,52 @@
+{
+  "_comment": "Detection lexicons. Each category has a weight (points added to the risk score per matching term, max 2 terms counted) and terms in English, Hinglish (Roman script) and Hindi. Terms are matched after normalisation (lower case, leetspeak and repeated letters removed). Add terms you see in real cases. Identity-based slurs are deliberately NOT pre-filled: build that list from your labelled training data (scripts/train_classifier.py prints the strongest terms) and review it with your guide.",
+  "categories": {
+    "threat_incitement": {
+      "label": "Threat / incitement to violence",
+      "weight": 45,
+      "terms": [
+        "kill them", "burn them", "beat them up", "teach them a lesson", "lynch", "wipe them out", "attack them",
+        "maar do", "maaro", "jala do", "kaat do", "kaat dalo", "sabak sikhao", "peet do", "goli maro",
+        "khatam kar do", "aag laga do", "thok do",
+        "मार दो", "मारो", "जला दो", "काट दो", "काट डालो", "सबक सिखाओ", "पीट दो", "गोली मारो", "खत्म कर दो", "आग लगा दो"
+      ]
+    },
+    "communal_hate": {
+      "label": "Communal / hateful targeting",
+      "weight": 35,
+      "terms": [
+        "go back to pakistan", "anti national", "traitors", "jihadi",
+        "gaddar", "gaddaro", "deshdrohi", "desh ke gaddar",
+        "गद्दार", "गद्दारों", "देशद्रोही", "जिहादी", "देश के गद्दार"
+      ]
+    },
+    "abusive": {
+      "label": "Abusive language",
+      "weight": 25,
+      "terms": [
+        "idiot", "bastard", "moron", "scum",
+        "kamina", "kameena", "kamine", "harami", "kutta", "kutte", "ullu ka pattha", "gadha", "nalayak", "chutiya", "bc", "mc",
+        "कमीना", "कमीने", "हरामी", "कुत्ता", "कुत्ते", "गधा", "नालायक"
+      ]
+    },
+    "rumour_cue": {
+      "label": "Rumour / unverified-claim cues",
+      "weight": 15,
+      "terms": [
+        "forward this", "share before it is deleted", "share before deleted", "media will not show", "media wont show",
+        "100 true", "must share", "viral video", "breaking news confirmed",
+        "sabko bhejo", "jaldi share karo", "aage bhejo", "media nahi dikhayega", "sach jaan lo", "delete hone se pehle",
+        "फॉरवर्ड करें", "सबको भेजें", "जल्दी शेयर करें", "आगे भेजें", "मीडिया नहीं दिखाएगा", "वायरल वीडियो"
+      ]
+    },
+    "scam_phishing": {
+      "label": "Scam / phishing cues",
+      "weight": 30,
+      "terms": [
+        "free recharge", "registration link", "kyc update", "you have won", "lottery", "claim your prize",
+        "result link", "apply through this link", "processing fee",
+        "फ्री रिचार्ज", "रजिस्ट्रेशन लिंक", "लॉटरी", "इनाम जीता"
+      ]
+    }
+  }
+}

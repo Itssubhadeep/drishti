@@ -20,7 +20,9 @@
                                                                        │                          │
                               Chain-of-custody log (hash-chained) ◄── every action ◄─────────────┘
                                                                        │
-            Phase 3+:  classifiers · coordination graph · narrative tracing · OPSEC rules
+            Phase 3 ✅: normalise → lexicon + fact-check match + ML model → risk score with reasons
+                        → Flag (pending) → analyst confirms / dismisses / escalates → custody log
+            Phase 4:   coordination graph · narrative tracing · OPSEC rules
             Phase 5+:  React dashboard · analyst review · PDF report · sealed evidence bundle
 ```
 
@@ -56,3 +58,10 @@
 | Sealing runs a full integrity check first | a case with altered evidence cannot be sealed |
 | RSS parsed with defusedxml | blocks XML bombs and XXE from untrusted feeds |
 | Redundant news sources (GDELT + RSS) | GDELT rate-limits shared Indian ISP IPs; news coverage continues via RSS |
+| Text normalised before detection (leetspeak, repeated letters, spaced letters, zero-width chars) | defeats common filter-evasion tricks |
+| Every flag carries plain-language reasons | analysts and courts can see why something was flagged |
+| Human decision required for every flag; re-analysis never overwrites a decision | the system assists, people decide |
+| Sealing blocked while flags are pending | no case closes with unreviewed alerts |
+| Fact-check matching fitted on claims + posts together | shared topic words ("kanwar yatra") cannot create false matches |
+| Fact-check channel posts are used as references, never flagged | PIB debunks repeat the false claim's words |
+| Only self-trained model files are loaded | pickle files can execute code |

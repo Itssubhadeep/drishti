@@ -4,6 +4,7 @@ Example:
   python -m scripts.demo_search --case CC/2026/0001 --keyword "Kanwar Yatra" \
       --from 2026-07-10 --to 2026-07-25 --examiner Analyst-02
 """
+from scripts import utf8_console
 import argparse
 import asyncio
 from datetime import datetime, timezone
@@ -18,6 +19,7 @@ from app.models import Case, Post
 
 
 def main():
+    utf8_console()
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", required=True)
     ap.add_argument("--keyword", action="append", required=True)

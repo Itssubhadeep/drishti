@@ -5,12 +5,14 @@
 Telegram sends a code to the account's Telegram app; type it here.
 Use a dedicated research account. Keep the .session file secret (it is in .gitignore).
 """
+from scripts import utf8_console
 import asyncio
 
 from app.config import get_settings
 
 
 async def main():
+    utf8_console()
     s = get_settings()
     if not (s.telegram_api_id and s.telegram_api_hash):
         raise SystemExit("Set DRISHTI_TELEGRAM_API_ID and DRISHTI_TELEGRAM_API_HASH in .env first "

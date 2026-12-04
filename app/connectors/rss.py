@@ -22,7 +22,6 @@ from defusedxml import ElementTree as SafeET
 
 from app.connectors.base import Connector, ConnectorError, RawItem, parse_iso, to_utc
 
-FEEDS_FILE = Path(__file__).resolve().parents[2] / "config" / "rss_feeds.json"
 ATOM = "{http://www.w3.org/2005/Atom}"
 _TAGS = re.compile(r"<[^>]+>")
 MAX_FEED_BYTES = 5 * 1024 * 1024
@@ -63,7 +62,7 @@ def parse_feed(xml_bytes: bytes) -> list[dict]:
     return items
 
 
-def load_feeds(path: Path = FEEDS_FILE) -> dict:
+def load_feeds(path: Path) -> dict:
     if not path.exists():
         return {"feeds": [], "search_feeds": []}
     return json.loads(path.read_text(encoding="utf-8"))
@@ -75,7 +74,7 @@ class RssConnector(Connector):
 
     def __init__(self, settings, feeds_config: dict | None = None):
         super().__init__(settings)
-        self.config = feeds_config if feeds_config is not None else load_feeds()
+        self.config = feeds_config if feeds_config is not None else load_feeds(settings.project_path(settings.rss_feeds_file))
 
     def available(self):
         if not (self.config.get("feeds") or self.config.get("search_feeds")):

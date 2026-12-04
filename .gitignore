@@ -9,3 +9,6 @@ evidence_store/
 exports/
 *.session
 *.session-journal
+models/*.joblib
+data/
+!models/.gitkeep

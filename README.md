@@ -2,7 +2,7 @@
 
 **An event-centric multi-platform OSINT framework for detecting misinformation, abusive content and OPSEC risks in public social media data.**
 
-MCA cyber security project · Version 0.2.0 (Phase 2: more sources + manual evidence intake)
+MCA cyber security project · Version 0.3.0 (Phase 3: detection, fact-check matching, analyst review)
 
 DRISHTI works like a forensic tool (FTK Imager, Autopsy): **open a case → collect and investigate → seal and report**.
 Every collected item is hashed, every action goes into a tamper-evident chain-of-custody log,
@@ -30,7 +30,11 @@ and account identities are pseudonymised at ingestion.
 | Case sealing with an evidence manifest hash | ✅ |
 | REST API with interactive docs (`/docs`) | ✅ |
 | Mastodon, DEV connectors | later |
-| Misinformation / abuse classifiers, coordination detection, OPSEC rules | Phases 3–4 |
+| Detection: threat/incitement, communal hate, abuse, rumour cues, scams (English, Hinglish, Hindi), evasion-resistant normalisation | ✅ Phase 3 |
+| Fact-check knowledge base (Google Fact Check API + PIB Telegram posts) and claim matching | ✅ Phase 3 |
+| Explainable 0–100 risk score with reasons; analyst review queue (confirm / dismiss / escalate), all logged | ✅ Phase 3 |
+| ML training + baseline-vs-ML evaluation scripts (see `docs/DATASETS_AND_TRAINING.md`) | ✅ Phase 3 |
+| Coordination detection, narrative tracing, OPSEC rules | Phase 4 |
 | React dashboard, PDF report, screenshots | Phases 5–6 |
 
 ---
@@ -95,7 +99,16 @@ Open **http://127.0.0.1:8000/docs** and try, in order:
 5. `GET /cases/CC/2026/0001/evidence/{post_id}/file?actor=IO-1` – download a stored file (logged)
 6. `GET /cases/CC/2026/0001/verify` – re-hash every record, file and the custody chain
 7. `GET /cases/CC/2026/0001/custody` – full chain-of-custody log
-8. `POST /cases/CC/2026/0001/seal?actor=IO-1` – verify, then lock the case and get the manifest hash
+8. `POST /factchecks/import` with `{"actor": "Analyst-02", "case_number": "CC/2026/0001"}` – load fact-checks
+9. `POST /cases/CC/2026/0001/analyze` with `{"actor": "Analyst-02"}` – score every new post
+10. `GET /cases/CC/2026/0001/flags` – review queue, highest risk first, with reasons
+11. `POST /cases/CC/2026/0001/flags/{flag_id}/review` with `{"actor": "Analyst-02", "decision": "confirmed", "note": "..."}`
+12. `POST /cases/CC/2026/0001/seal?actor=IO-1` – needs every flag reviewed; verifies, then locks the case
+
+### Option C: analyse from the command line
+```bash
+python -m scripts.analyze_case --case CC/2026/0001 --factchecks
+```
 
 ---
 
@@ -108,14 +121,15 @@ drishti/
 │   ├── collector.py        fans one search out to all sources in parallel
 │   ├── connectors/         one file per source (youtube, telegram, gdelt, rss, bluesky, hackernews)
 │   ├── intake.py           manual evidence intake + integrity verification
+│   ├── analysis/           normalise, lexicon, factcheck, ml, scoring, engine (Phase 3)
 │   ├── query_expansion.py  keyword variants, Hindi, hashtags
 │   ├── privacy.py          HMAC pseudonymisation
 │   ├── evidence.py         canonical JSON + SHA-256
 │   ├── custody.py          hash-chained chain-of-custody log
 │   ├── models.py           Case, Post, CustodyEntry tables + API schemas
 │   ├── db.py, config.py
-├── config/                 expansions.json, rss_feeds.json, telegram_channels.json
-├── scripts/                demo_search.py, telegram_login.py
+├── config/                 expansions.json, rss_feeds.json, telegram_channels.json, lexicons.json
+├── scripts/                demo_search.py, telegram_login.py, analyze_case.py, train_classifier.py, evaluate.py
 ├── tests/                  offline tests with mocked APIs
 └── docs/                   architecture, compliance, roadmap
 ```

@@ -79,6 +79,42 @@ class CustodyEntry(SQLModel, table=True):
     entry_hash: str
 
 
+class FactCheckClaim(SQLModel, table=True):
+    """Knowledge base of claims already rated by fact-checkers (shared by all cases)."""
+    __table_args__ = (UniqueConstraint("source", "review_url"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    source: str                         # google_factcheck | telegram:PIB_FactCheck | manual
+    claim_text: str
+    rating: str = ""                    # e.g. False, Misleading, Fake
+    is_false: bool = True
+    publisher: str = ""
+    review_url: str
+    language: str = ""
+    claim_date: Optional[datetime] = None
+    added_at: datetime = Field(default_factory=utcnow)
+
+
+class Flag(SQLModel, table=True):
+    """One flagged post, with its explanation and the analyst's decision."""
+    __table_args__ = (UniqueConstraint("case_id", "post_id"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    case_id: int = Field(foreign_key="case.id", index=True)
+    post_id: int = Field(foreign_key="post.id")
+    risk_score: float = Field(index=True)
+    severity: str                       # Critical | High | Medium | Low
+    categories: str                     # comma separated category keys
+    reasons_json: str                   # list of human-readable reasons
+    factcheck_claim_id: Optional[int] = Field(default=None, foreign_key="factcheckclaim.id")
+    model_version: str
+    status: str = Field(default="pending", index=True)   # pending | confirmed | dismissed | escalated
+    reviewer: str = ""
+    review_note: str = ""
+    reviewed_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 # ---------------------------------------------------------------- API schemas
 class CaseCreate(BaseModel):
     case_number: str = PField(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9/_\-]+$")
@@ -113,6 +149,31 @@ class SearchSummary(BaseModel):
     duplicates_skipped: int
     errors: dict[str, str]
     warnings: dict[str, list[str]] = {}
+
+
+class AnalyseRequest(BaseModel):
+    actor: str
+    reanalyse: bool = False
+
+
+class ReviewRequest(BaseModel):
+    actor: str
+    decision: str                       # confirmed | dismissed | escalated
+    note: str = ""
+
+
+class FactCheckImport(BaseModel):
+    actor: str
+    terms: list[str] = []
+    case_number: str | None = None      # use the case keywords (expanded) as search terms
+
+
+class FactCheckManual(BaseModel):
+    actor: str
+    claim_text: str = PField(min_length=5)
+    rating: str = "False"
+    publisher: str
+    review_url: str = PField(pattern=r"^https?://")
 
 
 class PostOut(BaseModel):
