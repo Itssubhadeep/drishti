@@ -1,0 +1,55 @@
+{
+  "model": "tfidf-lr-hi-en",
+  "data": [
+    "hindi_dataset.tsv",
+    "english_dataset.tsv"
+  ],
+  "n": 10517,
+  "positives": 4730,
+  "test_size": 2104,
+  "precision": 0.7074829931972789,
+  "recall": 0.6596194503171248,
+  "f1": 0.6827133479212254,
+  "confusion_matrix": [
+    [
+      900,
+      258
+    ],
+    [
+      322,
+      624
+    ]
+  ],
+  "top_terms": [
+    "हरामी",
+    "fuck",
+    "रंडी",
+    "सूअर",
+    "लुंड",
+    "भड़वा",
+    "चुदाई",
+    "गांड",
+    "सुअर",
+    "भोसडीके",
+    "भेनचोद",
+    "मादरचोद",
+    "traitor",
+    "fucking",
+    "ass",
+    "dhonikeepthegloves",
+    "is",
+    "need to",
+    "he was",
+    "stupid",
+    "गाँड",
+    "तू",
+    "the world",
+    "to remove",
+    "douche",
+    "he will",
+    "sick",
+    "trumpisafraud",
+    "bastard",
+    "council"
+  ]
+}

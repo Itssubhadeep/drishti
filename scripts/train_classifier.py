@@ -29,6 +29,7 @@ from sklearn.pipeline import FeatureUnion, Pipeline
 from app.analysis.normalize import normalise
 
 csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
+WORD_TOKEN = r"(?u)[\w\u0900-\u097F]{2,}"
 
 
 def read_labelled(path: str, text_col: str, label_col: str, positive: set[str]) -> tuple[list[str], list[int]]:
@@ -51,7 +52,10 @@ def read_labelled(path: str, text_col: str, label_col: str, positive: set[str]) 
 
 def build_pipeline() -> Pipeline:
     feats = FeatureUnion([
-        ("word", TfidfVectorizer(analyzer="word", ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
+        # token_pattern keeps Devanagari vowel signs (matras) inside words; the default \w pattern
+        # splits "भड़वा" into broken pieces because matras are not \w characters
+        ("word", TfidfVectorizer(analyzer="word", token_pattern=WORD_TOKEN, ngram_range=(1, 2), min_df=2,
+                                 sublinear_tf=True)),
         ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=2, sublinear_tf=True)),
     ])
     return Pipeline([("features", feats),
@@ -68,7 +72,7 @@ def top_terms(pipe: Pipeline, n: int = 30) -> list[str]:
 def main():
     utf8_console()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True)
+    ap.add_argument("--data", required=True, nargs="+", help="one or more files (e.g. Hindi and English train sets)")
     ap.add_argument("--text-col", default="text")
     ap.add_argument("--label-col", default="label")
     ap.add_argument("--positive", nargs="+", required=True, help="label values that mean abusive/hateful, e.g. HOF")
@@ -77,7 +81,11 @@ def main():
     ap.add_argument("--name", default="tfidf-lr")
     a = ap.parse_args()
 
-    texts, y = read_labelled(a.data, a.text_col, a.label_col, set(a.positive))
+    texts, y = [], []
+    for path in a.data:
+        t, l = read_labelled(path, a.text_col, a.label_col, set(a.positive))
+        texts += t
+        y += l
     X = [normalise(t) for t in texts]
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=a.test_size, random_state=42, stratify=y)
     print(f"Loaded {len(X)} examples ({sum(y)} positive). Train {len(X_tr)} / test {len(X_te)}.")
@@ -94,8 +102,8 @@ def main():
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     pipe.fit(X, y)                                   # final model uses all data
     joblib.dump({"pipeline": pipe, "name": a.name, "trained_at": datetime.now(timezone.utc).isoformat(),
-                 "data": Path(a.data).name, "positive_labels": a.positive}, a.out)
-    metrics = {"model": a.name, "data": Path(a.data).name, "n": len(X), "positives": sum(y),
+                 "data": [Path(d).name for d in a.data], "positive_labels": a.positive}, a.out)
+    metrics = {"model": a.name, "data": [Path(d).name for d in a.data], "n": len(X), "positives": sum(y),
                "test_size": len(X_te), "precision": precision_score(y_te, pred),
                "recall": recall_score(y_te, pred), "f1": f1_score(y_te, pred), "confusion_matrix": cm,
                "top_terms": terms}

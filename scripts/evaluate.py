@@ -19,7 +19,8 @@ ABUSE_CATEGORIES = {"threat_incitement", "communal_hate", "abusive"}
 
 def metrics(y, pred) -> dict:
     return {"precision": precision_score(y, pred, zero_division=0), "recall": recall_score(y, pred, zero_division=0),
-            "f1": f1_score(y, pred, zero_division=0), "accuracy": accuracy_score(y, pred)}
+            "f1": f1_score(y, pred, zero_division=0), "macro_f1": f1_score(y, pred, average="macro", zero_division=0),
+            "accuracy": accuracy_score(y, pred)}
 
 
 def main():
@@ -47,9 +48,11 @@ def main():
         rows["Lexicon OR ML (DRISHTI combined)"] = metrics(y, [max(a_, b_) for a_, b_ in zip(lex, ml_pred)])
 
     print(f"\nTest set: {len(y)} examples, {sum(y)} positive\n")
-    print("| Method | Precision | Recall | F1 | Accuracy |\n|---|---|---|---|---|")
+    print("Precision/Recall/F1 are for the abusive class. Macro F1 averages both classes "
+          "(the metric HASOC uses, so compare it with published results).\n")
+    print("| Method | Precision | Recall | F1 | Macro F1 | Accuracy |\n|---|---|---|---|---|---|")
     for name, m in rows.items():
-        print(f"| {name} | {m['precision']:.3f} | {m['recall']:.3f} | {m['f1']:.3f} | {m['accuracy']:.3f} |")
+        print(f"| {name} | {m['precision']:.3f} | {m['recall']:.3f} | {m['f1']:.3f} | {m['macro_f1']:.3f} | {m['accuracy']:.3f} |")
 
 
 if __name__ == "__main__":
