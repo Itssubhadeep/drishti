@@ -12,3 +12,4 @@ exports/
 models/*.joblib
 data/
 !models/.gitkeep
+frontend/node_modules/

@@ -166,3 +166,20 @@ def test_correlate_end_to_end(api, session):
     assert session.get(Flag, fid).status == "confirmed"
     actions = [e["action"] for e in api.get("/cases/CC/2026/0400/custody").json()["entries"]]
     assert actions.count("correlation_run") == 2
+
+
+def test_stats_for_dashboard(api, session):
+    case = session.exec(select(Case)).first()
+    for k in range(3):
+        raw = {"k": k}
+        session.add(Post(case_id=case.id, platform="youtube", platform_post_id=f"s{k}", url=f"https://ex/s{k}",
+                         author_hash="usr_x", text="Army convoy of 21 RR leaving Shivgarh cantt tomorrow 0400 hrs" if k == 0
+                         else "bol bam har har mahadev darshan", raw_json=json.dumps(raw), content_sha256=hash_record(raw),
+                         published_at=T0 + timedelta(hours=k)))
+    session.commit()
+    api.post("/cases/CC/2026/0400/analyze", json={"actor": "A"})
+    s = api.get("/cases/CC/2026/0400/stats").json()
+    assert s["posts_total"] == 3 and s["posts_by_platform"] == {"youtube": 3}
+    assert s["flags_by_status"] == {"pending": 1} and s["flags_by_category"].get("opsec") == 1
+    assert s["timeline_bucket"] == "hour" and sum(t["posts"] for t in s["timeline"]) == 3
+    assert sum(t["flagged"] for t in s["timeline"]) == 1

@@ -2,7 +2,7 @@
 
 **An event-centric multi-platform OSINT framework for detecting misinformation, abusive content and OPSEC risks in public social media data.**
 
-MCA cyber security project · Version 0.4.0 (Phase 4: coordination, narratives, OPSEC)
+MCA cyber security project · Version 0.5.0 (Phase 5: web dashboard)
 
 DRISHTI works like a forensic tool (FTK Imager, Autopsy): **open a case → collect and investigate → seal and report**.
 Every collected item is hashed, every action goes into a tamper-evident chain-of-custody log,
@@ -37,7 +37,9 @@ and account identities are pseudonymised at ingestion.
 | **Coordinated behaviour**: near-identical posts or shared links by different accounts within minutes → account graph clusters with evidence | ✅ Phase 4 |
 | **Narrative tracing**: stories clustered across languages, earliest collected post, cross-platform spread path | ✅ Phase 4 |
 | **OPSEC rules**: unit / rank / location / movement / time combinations (EN, Hinglish, HI) + GPS in images; synthetic evaluation set | ✅ Phase 4 |
-| React dashboard, PDF report, screenshots | Phases 5–6 |
+| **Web dashboard** (React): cases, overview, review queue, narratives & coordination graphs, evidence intake, report & custody → http://127.0.0.1:8000/ui | ✅ Phase 5 |
+| Demo case with synthetic data for presentations (`python -m scripts.seed_demo`) | ✅ Phase 5 |
+| PDF report, evidence bundle export, role-based login | Phase 6 |
 
 ---
 
@@ -79,6 +81,12 @@ python -m pytest -v
 python -m scripts.demo_search --case CC/2026/0001 --keyword "Kanwar Yatra" \
     --from 2026-07-10 --to 2026-07-25 --examiner Analyst-02
 ```
+
+### Option A2: web dashboard (recommended)
+```bash
+uvicorn app.main:app --reload
+```
+Open **http://127.0.0.1:8000** → dashboard. For a demo case: `python -m scripts.seed_demo`. Details: `docs/DASHBOARD.md`.
 
 ### Option B: REST API
 ```bash
@@ -137,6 +145,7 @@ drishti/
 │   ├── db.py, config.py
 ├── config/                 expansions.json, rss_feeds.json, telegram_channels.json, lexicons.json, opsec_rules.json
 ├── scripts/                demo_search.py, telegram_login.py, analyze_case.py, correlate_case.py, train_classifier.py, evaluate.py, opsec_eval.py
+├── frontend/               React dashboard (src/) and its built copy (dist/, served at /ui)
 ├── tests/                  offline tests with mocked APIs
 └── docs/                   architecture, compliance, roadmap
 ```

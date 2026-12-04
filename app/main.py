@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, func, select
 
 from app import custody
@@ -42,6 +43,14 @@ def _case(session: Session, case_number: str) -> Case:
     if not case:
         raise HTTPException(404, "Case not found")
     return case
+
+
+FRONTEND_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/ui/" if FRONTEND_DIST.exists() else "/docs")
 
 
 @app.get("/health")
@@ -171,7 +180,7 @@ def list_flags(case_number: str, status: str | None = "pending", severity: str |
             "status": f.status, "reviewer": f.reviewer, "review_note": f.review_note,
             "post": {"id": p.id, "platform": p.platform, "url": p.url, "author_hash": p.author_hash,
                      "title": p.title, "text": p.text[:1000], "published_at": p.published_at,
-                     "source_type": p.source_type},
+                     "source_type": p.source_type, "has_file": bool(p.evidence_file)},
             "factcheck": {"claim": claim.claim_text[:300], "rating": claim.rating, "publisher": claim.publisher,
                           "url": claim.review_url} if claim else None,
         })
@@ -188,6 +197,48 @@ def review(case_number: str, flag_id: int, body: ReviewRequest, session: Session
     except ValueError as e:
         raise HTTPException(400 if "decision" in str(e) else 409, str(e))
     return {"flag_id": f.id, "status": f.status, "reviewer": f.reviewer, "reviewed_at": f.reviewed_at}
+
+
+# ------------------------------------------------------------------ dashboard support
+@app.get("/cases/{case_number:path}/stats")
+def case_stats(case_number: str, session: Session = Depends(get_session)):
+    """Everything the Overview screen needs in one call."""
+    case = _case(session, case_number)
+    posts = session.exec(select(Post.platform, Post.published_at, Post.risk_score).where(Post.case_id == case.id)).all()
+    flags = session.exec(select(Flag.status, Flag.severity, Flag.categories).where(Flag.case_id == case.id)).all()
+    by_platform, by_status, by_severity, by_category = {}, {}, {}, {}
+    for platform, _, _ in posts:
+        by_platform[platform] = by_platform.get(platform, 0) + 1
+    for status, severity, cats in flags:
+        by_status[status] = by_status.get(status, 0) + 1
+        if status == "pending":
+            by_severity[severity] = by_severity.get(severity, 0) + 1
+        for c in filter(None, cats.split(",")):
+            by_category[c] = by_category.get(c, 0) + 1
+
+    # activity timeline: hourly buckets, or daily when the data spans more than 3 days
+    dated = sorted((p[1], p[2]) for p in posts if p[1])
+    timeline, bucket = [], "hour"
+    if dated:
+        span = dated[-1][0] - dated[0][0]
+        bucket = "day" if span.total_seconds() > 3 * 86400 else "hour"
+        fmt = "%Y-%m-%d" if bucket == "day" else "%Y-%m-%d %H:00"
+        counts: dict[str, list[int]] = {}
+        for t, risk in dated:
+            key = t.strftime(fmt)
+            row = counts.setdefault(key, [0, 0])
+            row[0] += 1
+            row[1] += int((risk or 0) >= get_settings().flag_threshold)
+        timeline = [{"t": k, "posts": v[0], "flagged": v[1]} for k, v in sorted(counts.items())]
+
+    return {
+        "case": case, "posts_total": len(posts), "posts_by_platform": by_platform,
+        "flags_by_status": by_status, "pending_by_severity": by_severity, "flags_by_category": by_category,
+        "clusters": len(session.exec(select(CoordinationCluster.id).where(CoordinationCluster.case_id == case.id)).all()),
+        "narratives": len(session.exec(select(Narrative.id).where(Narrative.case_id == case.id)).all()),
+        "factcheck_claims": len(session.exec(select(FactCheckClaim.id)).all()),
+        "timeline_bucket": bucket, "timeline": timeline[-72:],
+    }
 
 
 # ------------------------------------------------------------------ Phase 4: correlation
@@ -319,3 +370,8 @@ def factchecks_list(q: str | None = None, limit: int = Query(100, le=1000), sess
     if q:
         stmt = stmt.where(FactCheckClaim.claim_text.ilike(f"%{q}%"))
     return session.exec(stmt.order_by(FactCheckClaim.added_at.desc()).limit(limit)).all()
+
+
+# The built React dashboard (frontend/dist) is served at /ui. Mounted last so API routes take priority.
+if FRONTEND_DIST.exists():
+    app.mount("/ui", StaticFiles(directory=FRONTEND_DIST, html=True), name="ui")
